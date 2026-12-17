@@ -55,7 +55,7 @@ Environment variables override fields in `CONFIG_FILE`, which override [config.d
 | `userscriptOrigins` | `USERSCRIPT_ORIGINS` | Video site origins enabled for the userscript. |
 | `embedPages` | `EMBED_PAGES` | Exact embedded page URLs (`origin + pathname`) for userscript handoff. |
 | `fallbackOrigin` | `FALLBACK_ORIGIN` | Optional alternate public origin for regional routing. |
-| `fallbackRegions` | `FALLBACK_REGIONS` | Two-letter country codes routed to `fallbackOrigin` (e.g. `["JP", "HK"]`). |
+| `fallbackRegions` | `FALLBACK_REGIONS` | Two-letter country codes routed to `fallbackOrigin` (e.g. `["CN", "HK"]`). |
 
 When deploying behind a reverse proxy, forward the full mount prefix, preserve the `Host` header, and disable buffering for SSE (see [nginx.conf](nginx.conf)).
 
