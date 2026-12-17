@@ -1,0 +1,683 @@
+:host {
+  all: initial;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+  color-scheme: light;
+  --surface-radius: 17px;
+  --surface-padding: 14px;
+  --surface-gap: 12px;
+  --button-radius: 11px;
+  --button-height: 36px;
+  --paper: #fafafa;
+  --field: #efefef;
+  --hover: #e4e4e4;
+  --ink: #252525;
+  --muted: #616161;
+  --edge: #d4d4d4;
+  --warning-paper: #fff0e2;
+  --warning-ink: #663919;
+  --warning-edge: #cc9872;
+  --accent: #ffe1c9;
+  --accent-ink: #644732;
+  --ring: #956746;
+  --shadow: 0 2px 5px #0000000d, 0 10px 30px #00000019;
+  --ease: cubic-bezier(0.2, 0.72, 0.25, 1);
+  --feedback-duration: 120ms;
+  --automatic-duration: 200ms;
+  font:
+    500 14px/1.4 "DM Sans",
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  text-align: start;
+}
+:host([data-theme="dark"]) {
+  color-scheme: dark;
+  --paper: #242424;
+  --field: #303030;
+  --hover: #404040;
+  --ink: #f3f3f3;
+  --muted: #b6b6b6;
+  --edge: #494949;
+  --warning-paper: #493224;
+  --warning-ink: #ffe5ce;
+  --warning-edge: #a87d60;
+  --ring: var(--accent);
+  --shadow: 0 2px 5px #0002, 0 10px 30px #0003;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+form {
+  margin: 0;
+}
+button,
+input,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+  font: inherit;
+  color: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--button-height);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--button-radius);
+  background: var(--field);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background var(--feedback-duration) var(--ease),
+    opacity var(--feedback-duration) linear;
+}
+button:enabled:active {
+  background: var(--hover);
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button:enabled:hover {
+    background: var(--hover);
+  }
+}
+#dock {
+  --top: max(14px, env(safe-area-inset-top));
+  --right: max(14px, env(safe-area-inset-right));
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-rows: auto minmax(0, auto) auto;
+  max-height: calc(
+    100dvh - var(--top) - max(10px, env(safe-area-inset-bottom))
+  );
+  width: min(
+    282px,
+    calc(100vw - var(--right) - max(14px, env(safe-area-inset-left)))
+  );
+  align-items: start;
+}
+#toggle,
+.surface,
+.notice-body {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+}
+:where(#toggle, .notice) {
+  --fade-duration: var(--automatic-duration);
+}
+.surface, [data-interaction-fade] {
+  --fade-duration: var(--feedback-duration);
+}
+#toggle {
+  grid-column: 2;
+  grid-row: 1;
+  pointer-events: auto;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  padding: 3px;
+  position: relative;
+  transition: opacity var(--fade-duration) linear;
+}
+@starting-style {
+  #toggle { opacity: 0; }
+}
+/* Stays focusable so keyboard users can still reach the hidden avatar. */
+#toggle[data-idle] {
+  opacity: 0;
+  pointer-events: none;
+}
+#face {
+  transition: opacity var(--automatic-duration) linear;
+}
+#toggle[data-off] #face {
+  opacity: 0.55;
+}
+#face[data-pending] {
+  opacity: 0;
+}
+#face,
+.avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+}
+#stack {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  max-height: calc(
+    100dvh - var(--top) - 52px - env(safe-area-inset-bottom) -
+      var(--notices-height, 0px)
+  );
+}
+#toggle[aria-expanded="true"] + #stack {
+  padding-top: 8px;
+  pointer-events: auto;
+}
+.surface {
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--surface-radius);
+}
+.surface, .notice {
+  opacity: 1;
+  transition: opacity var(--fade-duration) linear, visibility 0s;
+}
+/* Keep a departing card at its last painted position but free its layout slot. */
+.surface[inert], .notice:not([data-visible]) {
+  position: absolute;
+  top: var(--exit-top, 0px);
+  left: var(--exit-left, 0px);
+  width: var(--exit-width, 100%);
+  height: var(--exit-height, auto);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--fade-duration) linear, visibility 0s linear var(--fade-duration);
+}
+#send[hidden] {
+  /* inert handles interaction while the last visible frame fades away. */
+  display: flex !important;
+}
+#panel {
+  display: grid;
+  gap: var(--surface-gap);
+  padding: var(--surface-padding);
+  overflow: clip;
+  touch-action: pinch-zoom;
+}
+header,
+#join {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+strong {
+  font-size: 15px;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+}
+#copy,
+small,
+#boxes {
+  font-variant-numeric: tabular-nums;
+}
+#copy {
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
+  border-radius: 8px;
+  letter-spacing: 0.05em;
+}
+#copy .glyph {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.glyph {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#people {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 6px 7px 4px;
+}
+.member {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+.member > span {
+  width: 34px;
+  height: 34px;
+  position: relative;
+}
+.member[data-self] > span::before {
+  content: "";
+  position: absolute;
+  inset: -3.5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ring);
+  pointer-events: none;
+}
+.member[data-off] .avatar {
+  opacity: 0.48;
+}
+.member .glyph {
+  position: absolute;
+  z-index: 1;
+  top: -5px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  fill: var(--accent);
+  stroke: var(--accent-ink);
+  background: var(--paper);
+  border-radius: 50%;
+  padding: 1px;
+}
+small {
+  font-size: 10px;
+  letter-spacing: 0.045em;
+}
+#boxes {
+  position: relative;
+  direction: ltr;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1;
+  gap: 5px;
+}
+.digit {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--field);
+  text-align: center;
+  font:
+    550 16px ui-monospace,
+    monospace;
+}
+#room {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 0;
+  font-size: 16px;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: transparent;
+  cursor: text;
+  opacity: 0;
+}
+#boxes:focus-within .digit[data-current],
+#send:focus-within {
+  border: 2px solid var(--ring);
+}
+#send:focus-within {
+  padding: 5px;
+}
+#leave {
+  justify-self: start;
+}
+#send {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px;
+}
+#text {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  max-height: min(112px, 28dvh);
+  margin: 0;
+  resize: none;
+  border: 0;
+  outline: 0;
+  padding: 6px 4px 6px 8px;
+  background: transparent;
+  font-size: 16px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  color: var(--ink);
+  caret-color: var(--ink);
+}
+#text::placeholder {
+  color: var(--muted);
+}
+#send button {
+  flex: 0 0 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: var(--button-radius);
+}
+#notices {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  min-height: 0;
+  align-self: start;
+  justify-self: end;
+  width: max-content;
+  max-width: calc(100vw - var(--right) - max(14px, env(safe-area-inset-left)));
+  z-index: 1;
+  pointer-events: none;
+}
+#status {
+  display: grid;
+  justify-items: end;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(33dvh, 240px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#status:has(.notice[data-visible]) {
+  padding-top: 5px;
+}
+#status:not([data-scroll]) {
+  overflow: visible;
+}
+.notice {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@starting-style {
+  .notice[data-visible] { opacity: 0; }
+}
+/* The pinned exit rect can be wider than the menu's containing block. */
+.notice:not([data-visible]) {
+  max-width: none;
+}
+.notice-body {
+  min-width: 0;
+  margin: 1px 1px 4px;
+  color: var(--ink);
+}
+.notice-body:not(.confirmation) {
+  display: flex;
+  align-items: center;
+  height: var(--button-height);
+  padding-inline-end: var(--surface-padding);
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+}
+/* The square shares its center with the pill's left semicircle. */
+.notice-icon {
+  flex: none;
+  height: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.notice-text:only-child {
+  margin-inline-start: var(--surface-padding);
+}
+.notice-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notice[data-severity="warning"] .notice-body {
+  background: var(--warning-paper);
+  color: var(--warning-ink);
+  border-color: var(--warning-edge);
+}
+.notice-body.confirmation {
+  font: inherit;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--surface-gap);
+  padding: var(--surface-padding);
+  border-radius: var(--surface-radius);
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+.notice-prompt {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
+}
+.notice-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: min(132px, 100%);
+}
+.notice-actions :is(button, a) {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: var(--button-height);
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--button-radius);
+  font: inherit;
+  text-decoration: none;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  transition: background var(--feedback-duration) var(--ease), filter var(--feedback-duration) var(--ease);
+}
+.notice-actions :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+#join button:enabled,
+#send button:enabled,
+.notice-actions .primary-action {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .notice-actions .primary-action:hover {
+    background: var(--accent);
+    filter: brightness(1.08);
+  }
+}
+#sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.line {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: pre;
+  font-weight: 700;
+  line-height: 36px;
+  font-size: clamp(18px, 2vw, 28px);
+  color: #fff;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 8px #000,
+    0 0 14px #000b;
+  -webkit-text-stroke: 0.4px #0008;
+  will-change: transform;
+}
+.line .avatar {
+  width: 24px;
+  height: 24px;
+  box-shadow: 0 0 3px #000a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice, .surface {
+    transform: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}
+
+.member {
+  cursor: default;
+  border-radius: 9px;
+}
+.member:focus-visible {
+  outline: 1px solid var(--ring);
+}
+.member:not([data-host]) .crown,
+.member:not([data-problem]) .warning {
+  display: none;
+}
+.member .warning {
+  top: auto;
+  bottom: -2px;
+  right: -5px;
+}
+#member-tip {
+  --fade-duration: var(--feedback-duration);
+  position: fixed;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 12px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--fade-duration) linear, visibility 0s linear var(--fade-duration);
+}
+#member-tip[data-visible] {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.notice-body .avatar {
+  width: 21px;
+  height: 21px;
+}
+
+#copy-icons {
+  display: grid;
+  place-items: center;
+}
+#copy-icons .glyph {
+  grid-area: 1 / 1;
+  transition: opacity var(--feedback-duration) linear;
+}
+#copy-icons .glyph:last-child,
+#copy[data-copied] .glyph:first-child {
+  opacity: 0;
+}
+#copy[data-copied] .glyph:last-child {
+  opacity: 1;
+}
+#code {
+  user-select: text;
+}
+
+/* A slight smoothing on rectangular controls. Pills and avatars stay circular. */
+.surface, .confirmation, button:not(#toggle), .notice-actions a, .digit, .member, #member-tip {
+  corner-shape: superellipse(1.12);
+}
+@media (prefers-contrast: more) {
+  :host {
+    --ink: #111;
+    --muted: #3c3c3c;
+    --edge: #626262;
+    --ring: #713c15;
+    --warning-edge: #80502c;
+  }
+  :host([data-theme="dark"]) {
+    --ink: #fff;
+    --muted: #eee;
+    --edge: #c0c0c0;
+    --ring: #ffdead;
+    --warning-edge: #efc7a4;
+  }
+  button, .notice-actions :is(button, a) {
+    border: 1px solid currentColor;
+  }
+  button:disabled {
+    opacity: 1;
+    border-style: dashed;
+    color: var(--muted);
+  }
+  .line {
+    background: #161616;
+  }
+}
+@media (forced-colors: active) {
+  :host, :host([data-theme="dark"]) {
+    --paper: Canvas;
+    --field: ButtonFace;
+    --hover: ButtonFace;
+    --ink: CanvasText;
+    --muted: CanvasText;
+    --edge: CanvasText;
+    --ring: Highlight;
+    --accent: ButtonFace;
+    --accent-ink: ButtonText;
+    --warning-paper: Canvas;
+    --warning-ink: CanvasText;
+    --warning-edge: CanvasText;
+  }
+  button, .notice-actions :is(button, a) {
+    border: 1px solid ButtonText;
+  }
+  button:disabled {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
+  }
+  /* Avatars encode member identity. Keep their colors within the circular frame. */
+  .avatar, #face {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .member .glyph {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .line {
+    color: CanvasText;
+    background: Canvas;
+    -webkit-text-stroke: 0;
+  }
+}

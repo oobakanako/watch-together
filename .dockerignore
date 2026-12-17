@@ -1,0 +1,9 @@
+*
+!*.js
+!*.mjs
+!*.LICENSE
+!package.json
+!config.default.jsonc
+!userscript.meta
+!public/
+!public/*

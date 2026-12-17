@@ -1,0 +1,20 @@
+services:
+  watch-together:
+    build: .
+    read_only: true
+    restart: unless-stopped
+    ports:
+      - "8089:8089"
+    environment:
+      - CONFIG_FILE
+      - WT_PATH
+      - BASE_ORIGIN
+      - FALLBACK_ORIGIN
+      - FALLBACK_REGIONS
+      - ALLOWED_ORIGINS
+      - USERSCRIPT_ORIGINS
+      - EMBED_PAGES
+    # To use a file, set CONFIG_FILE=/settings.json in the environment
+    # and enable this read-only mount.
+    # volumes:
+    #   - ./config.json:/settings.json:ro

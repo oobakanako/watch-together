@@ -1,0 +1,18 @@
+// ==UserScript==
+// @name         Watch Together
+// @namespace    __NAMESPACE__
+// @downloadURL   __INSTALL_URL__
+// @updateURL     __INSTALL_URL__
+__SANDBOX_HEADERS__
+// @version      __VERSION__
+// @description  Watch a video together with a host and live comments.
+__MATCH_HEADERS__
+__CONNECT_HEADERS__
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @noframes
+// @grant        GM_getTab
+// @grant        GM_saveTab
+// @run-at       document-start
+// ==/UserScript==

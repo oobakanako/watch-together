@@ -1,0 +1,10 @@
+{
+  "path": "/watch-together",
+  "allowedOrigins": [],
+  "userscriptOrigins": [],
+  "embedPages": []
+  // Optional settings (add a comma after the previous entry):
+  // "baseOrigin": "https://sync.example.org",
+  // "fallbackOrigin": "https://mirror.example.org",
+  // "fallbackRegions": ["CN"]
+}
