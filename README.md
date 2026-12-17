@@ -4,11 +4,11 @@ Watch a video in sync with friends. One **Host** controls the shared page, playb
 
 ## Usage
 
-- **Open the panel**: Hover, tap, or press `Enter` on the Beam avatar at the top right (`Esc` closes it).
-- **Start or join a group**: You start as a Host. Click your four-digit number to copy and share it, or enter someone else's number and press **Join** to follow them. Press **Leave group** to return to solo playback.
-- **Member status**: Hover or focus a member's avatar to see their status. If a browser blocks autoplay, **Click to play** appears for that member.
-- **Changing pages**: When a Host navigates to a new page, they can confirm **Bring members to this page?**; members on another tab can choose **Follow the host in this tab?**.
-- **Languages**: Automatically follows the browser language (English, Traditional Chinese, Simplified Chinese, Japanese, and Finnish).
+- **Start or join a group**: You start as a Host. Hover or tap the avatar at the top right, click your four-digit User ID to copy and share it, or enter someone else's User ID and press **Join** to join their group.
+- **Automatic sync**: While in a group, the Host's current page URL and playback state (play/pause, playback position, and speed) are synced to all members. Members automatically follow the Host's playback state until they actively leave the group.
+- **Changing pages**: When a Host navigates to a new page, they can confirm **Bring members to this page?** to update the group's URL; members viewing a different tab can choose **Follow the host in this tab?** to switch to the Host's current page.
+- **Leave a group**: Press **Leave group** at any time to stop following the Host and return to solo playback.
+- **Live comments**: Send real-time comments to everyone in the group.
 
 ## Deployment (Docker)
 
@@ -81,6 +81,8 @@ For custom players, define `window.WatchTogetherAdapter` before loading the scri
 
 If you also want userscript cross-site handoff into your own HTML-embedded page, add that page's URL to `EMBED_PAGES`.
 
----
+## License
+
+MIT License — free to use, copy, modify, merge, publish, and distribute with attribution, provided as-is without warranty.
 
 Avatars use Boring Avatars (see [boring-avatars.LICENSE](boring-avatars.LICENSE)).
