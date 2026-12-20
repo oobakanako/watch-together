@@ -1,4 +1,4 @@
-import { TIMING } from "./timing.js";
+import { TIMING } from "./timing.mjs";
 
 export function position(state, at) {
   const media = state.media;

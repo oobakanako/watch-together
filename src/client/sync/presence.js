@@ -7,7 +7,10 @@ function observedStatus() {
   if (seekUnavailable || video?.error || adapter.failed?.(video)) return "error";
   if (pageDiffers && !isHost()) return "page-differs";
   if (blocked) return "blocked";
-  if (!isHost() && !view.members[0]?.active) return "waiting-host";
+  if (!isHost() && !hostReady()) {
+    if (playbackUrl() !== view.state.url) return "page-differs";
+    if (!video || !usable() || video.paused) return "waiting-host";
+  }
   if (!video) return view.state.media && !isHost() ? "loading" : "browsing";
   if (!usable()) return "loading";
   if (scrub || seekIntent || video.seeking)

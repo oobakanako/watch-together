@@ -21,6 +21,36 @@ function pageUrl() {
 }
 const isHost = () => !!view && view.self === view.host;
 const controlling = () => connected && view?.active !== false && !!view;
+const hostReady = (snapshot = view) => {
+  const leader = snapshot?.members?.[0];
+  return !leader || (leader.online !== false && leader.active !== false);
+};
+const arrivedKey = "watch-together:arrived";
+let arrived;
+try {
+  const saved = JSON.parse(sessionStorage.getItem(arrivedKey));
+  if (saved?.arrived === true) arrived = saved;
+} catch {}
+let pendingInitialAlign = false;
+function rememberArrived(record) {
+  arrived = record;
+  try {
+    if (record) sessionStorage.setItem(arrivedKey, JSON.stringify(record));
+    else sessionStorage.removeItem(arrivedKey);
+  } catch {}
+}
+function hasArrived(snapshot = view) {
+  return (
+    !!arrived &&
+    !!snapshot &&
+    arrived.host === snapshot.host &&
+    arrived.epoch === snapshot.epoch
+  );
+}
+function markArrived(snapshot = view) {
+  if (!snapshot || snapshot.self === snapshot.host || hasArrived(snapshot)) return;
+  rememberArrived({ arrived: true, host: snapshot.host, epoch: snapshot.epoch });
+}
 function sharePage() {
   if (managed && !embedPage) return canFollowAcrossSites(pageUrl());
   return true;
@@ -120,6 +150,10 @@ function manualFollow(url, message) {
 }
 async function offerFollow(now) {
   if (!followAt || now < followAt || !controlling() || isHost()) return;
+  if (!hostReady() && hasArrived()) {
+    resetFollowPrompt();
+    return;
+  }
   const {
     host,
     epoch,
@@ -214,6 +248,10 @@ function playbackUrl(snapshot = view) {
 function followPage() {
   pageDiffers = false;
   if (view.state.url === pageUrl()) {
+    if (!isHost() && !hasArrived()) {
+      markArrived();
+      if (!hostReady()) pendingInitialAlign = true;
+    }
     if (attemptsHere) {
       attemptsHere = null;
       rememberAttempts(null);
@@ -225,6 +263,13 @@ function followPage() {
   const url = new URL(view.state.url);
   // The active host owns navigation. Its player may still be resolving a route.
   if (isHost()) return false;
+  // Once a guest has landed in the group, do not pull them back while the host
+  // is offline or away on another tab; resume following when the host returns.
+  if (!hostReady() && hasArrived()) {
+    resetFollowPrompt();
+    restoring = null;
+    return false;
+  }
   const crossSite = url.origin !== location.origin;
   const supported = crossSite
     ? canFollowAcrossSites(url.href)
@@ -314,6 +359,7 @@ function routeChanged() {
   const url = pageUrl();
   if (url === lastUrl) return;
   lastUrl = url;
+  pendingInitialAlign = false;
   resetPlayback();
   if (!controlling()) return;
   if (url === view.state.url) {
@@ -324,5 +370,7 @@ function routeChanged() {
   if (isHost()) {
     if (!sharePage()) return;
     enqueuePublish({ url, media: null, reason: "route" });
-  } else restore();
+  } else if (hostReady() || !hasArrived()) {
+    restore();
+  }
 }

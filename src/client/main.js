@@ -2,6 +2,7 @@ let session = null,
   view = null,
   serial = 0,
   connected = false,
+  hasConnected = false,
   stopped = false,
   generation = 0,
   retry = 0,
@@ -88,15 +89,35 @@ let lastMembership = null;
 function accept(next) {
   if (!next?.state || (view && next.version < view.version)) return false;
 
+  const prev = view;
   const moved =
-    !view ||
-    next.host !== view.host ||
-    next.epoch !== view.epoch ||
-    next.active !== view.active;
-  const needs = moved || view.state.revision !== next.state.revision;
-  if (moved || view.state.url !== next.state.url) {
+    !prev ||
+    next.host !== prev.host ||
+    next.epoch !== prev.epoch ||
+    next.active !== prev.active;
+  const wasHostReady = !!prev && hostReady(prev);
+  const nowHostReady = hostReady(next);
+  const hostLost =
+    connected &&
+    !moved &&
+    next.self !== next.host &&
+    next.active &&
+    wasHostReady &&
+    !nowHostReady;
+  const hostRecovered =
+    !moved &&
+    next.self !== next.host &&
+    !wasHostReady &&
+    nowHostReady;
+  const needs =
+    moved || hostRecovered || prev.state.revision !== next.state.revision;
+  if (moved || prev.state.url !== next.state.url) {
     clearNotices("sync:");
     if (!moved) pulse(false);
+  }
+  if (next.self === next.host) {
+    rememberArrived(null);
+    pendingInitialAlign = false;
   }
   if (moved) {
     console.info("[Watch Together] membership", {
@@ -104,6 +125,7 @@ function accept(next) {
       members: next.members.length,
     });
     flight = pendingPublish = null;
+    pendingInitialAlign = false;
     resetFollowPrompt();
     resetPlayback();
     restoringMedia = true;
@@ -116,6 +138,15 @@ function accept(next) {
   }
   syncPausedNotice(next, connected);
   view = next;
+  if (hostLost) {
+    pendingInitialAlign = false;
+    pulse(false);
+    resetFollowPrompt();
+    if (usable() && !video.paused) {
+      pauseLocally();
+      guestIntervention("waiting-host");
+    }
+  }
   showMembers(next);
   updateNavigationPrompt();
   return needs;
@@ -265,28 +296,30 @@ document.addEventListener("visibilitychange", () => {
 });
 mount();
 setInterval(tick, TIMING.tick);
-function disconnect() {
+function disconnect(immediate = false) {
   generation++;
   streamClose();
   streamClose = () => {};
   clearTimeout(watchdog);
   connected = false;
-  updateNavigationPrompt();
-  resetFollowPrompt();
   session = null;
   flight = null;
   pendingPublish = null;
-  resetPlayback();
   retryWriteAt = presenceRetry = 0;
   presenceFlight = presenceAck = null;
   transition = false;
   membershipAction = null;
-  clearNotices("sync:");
-  online(false);
+  if (immediate) {
+    updateNavigationPrompt();
+    resetFollowPrompt();
+    resetPlayback();
+    clearNotices("sync:");
+    online(false);
+  }
 }
 function reconnect() {
   if (stopped || retry) return;
-  disconnect();
+  disconnect(false);
   connectionLost();
   const delay = Math.min(TIMING.reconnectMax, TIMING.reconnectStart * 2 ** Math.min(4, attempts++));
   console.info("[Watch Together] reconnect scheduled", { attempt: attempts, delayMs: delay });
@@ -344,7 +377,9 @@ async function connect() {
         if (type === "heartbeat") return;
         if (type !== "state") return;
         const initial = !connected;
+        const reconnected = initial && hasConnected;
         connected = true;
+        hasConnected = true;
         attempts = 0;
         online(true);
         if (initial) {
@@ -376,6 +411,12 @@ async function connect() {
         ) {
           lastUrl = pageUrl();
           enqueuePublish({ url: pageUrl(), media: null, reason: "route" });
+        } else if (controlling() && reconnected && isHost()) {
+          // Host reconnected in the same document: keep the host's local player
+          // authoritative so guests follow the host upon return.
+          restoringMedia = false;
+          if (sharePage() && usable() && !scrub && !seekIntent && !video.seeking)
+            publish("intent");
         } else if (
           controlling() &&
           (changed || initial) &&
@@ -393,7 +434,7 @@ async function connect() {
       const updateRequired = e.result?.code === "client_update_required";
       if (updateRequired || e.status === 410) {
         stopped = true;
-        disconnect();
+        disconnect(true);
         connectionSettled(false);
         const message = updateRequired
           ? t("updateRequired")
@@ -410,7 +451,7 @@ window.addEventListener("pagehide", () => {
   retry = 0;
   connectionSettled(false);
   setPanel(false);
-  disconnect();
+  disconnect(true);
 });
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) {

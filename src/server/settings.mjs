@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const defaults = new URL("./config.default.jsonc", import.meta.url);
+const defaults = new URL("../../config.default.jsonc", import.meta.url);
 function readConfig(file) {
   // Allow full-line comments in the template without altering URL strings.
   const data = JSON.parse(readFileSync(file, "utf8").replace(/^\s*\/\/[^\n]*$/gm, ""));

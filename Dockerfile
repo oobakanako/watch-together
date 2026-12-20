@@ -10,8 +10,8 @@ RUN set -eu; mkdir -p /runtime/usr/local/bin; \
 FROM scratch
 COPY --from=runtime /runtime/ /
 WORKDIR /app
-COPY --chmod=0444 *.js *.mjs *.LICENSE config.default.jsonc package.json userscript.meta ./
-COPY --chmod=0555 public/* ./public/
+COPY --chmod=0444 server.mjs *.LICENSE config.default.jsonc package.json ./
+COPY --chmod=0555 src ./src
 USER 1000:1000
 EXPOSE 8089
 CMD ["/usr/local/bin/node", "server.mjs"]

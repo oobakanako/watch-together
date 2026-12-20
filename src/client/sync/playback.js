@@ -31,6 +31,19 @@ function resetPlayback() {
   seekUnavailable = false;
   echoes.clear();
 }
+function pauseLocally() {
+  if (!usable() || video.paused) return;
+  playPending = audioAttempt = null;
+  advancing = false;
+  pulse(false);
+  mark("pause", true);
+  applying = true;
+  try {
+    video.pause();
+  } finally {
+    applying = false;
+  }
+}
 function usable() {
   return (
     video?.isConnected &&
@@ -242,7 +255,10 @@ function alignTransport(m, gesture) {
   }
 }
 function restore(gesture = false) {
-  if (!controlling() || transition || !followPage() || !usable()) return;
+  if (!controlling() || transition) return;
+  if (!isHost() && !hostReady() && !pendingInitialAlign && hasArrived()) return;
+  if (!followPage() || !usable()) return;
+  if (!isHost() && !hostReady() && !pendingInitialAlign) return;
   // Only restore a host when taking over an existing timeline. A publication
   // or its delayed echo must never rewind the host's own player.
   if (isHost() && (scrub || seekIntent || flight || pendingPublish)) return;
@@ -250,13 +266,16 @@ function restore(gesture = false) {
   if (!m) {
     if (isHost()) {
       publish("start");
-    } else if (!video.paused) {
-      mark("pause", true);
-      applying = true;
-      try {
-        video.pause();
-      } finally {
-        applying = false;
+    } else {
+      pendingInitialAlign = false;
+      if (!video.paused) {
+        mark("pause", true);
+        applying = true;
+        try {
+          video.pause();
+        } finally {
+          applying = false;
+        }
       }
     }
     return;
@@ -293,8 +312,10 @@ function restore(gesture = false) {
       localBuffer = recovering = false;
       recoverySeek = null;
     }
-    if (!seekIntent && alignPosition(time, fixed))
+    if (!seekIntent && alignPosition(time, fixed)) {
       restoringMedia = false;
+      if (!isHost() && !hostReady()) pendingInitialAlign = false;
+    }
     if (!rollingGuest) alignTransport(m, gesture);
   } catch (error) {
     console.warn("[Watch Together] Media sync", error);
@@ -329,7 +350,9 @@ function commitSeek(now) {
     // The selected frame may still be loading after a long seek.
     localBuffer = !video.paused && video.readyState < 3;
     publish("seek");
-  } else restore();
+  } else if (hostReady()) {
+    restore();
+  }
 }
 function setBuffering(value) {
   if (localBuffer === value) return;
@@ -339,7 +362,7 @@ function setBuffering(value) {
     advancing = false;
   }
   if (isHost()) publish(value ? "buffer" : "resume");
-  else if (!value) restore();
+  else if (!value && (hostReady() || pendingInitialAlign)) restore();
 }
 function inspectPlayback() {
   if (
@@ -366,7 +389,7 @@ function inspectPlayback() {
   if (!video.paused && !video.ended && !blocked && previousTime !== null)
     setBuffering(t === previousTime);
   previousTime = video.paused ? null : t;
-  if (!isHost()) restore();
+  if (!isHost() && (hostReady() || pendingInitialAlign)) restore();
 }
 function local(e) {
   if (
@@ -402,7 +425,8 @@ function local(e) {
     nextInspect = performance.now() + TIMING.inspect;
   }
   if (isHost()) publish("intent");
-  else restore();
+  else if (hostReady()) restore();
+  else pendingInitialAlign = false;
 }
 function findVideo() {
   if (adapter.video) return adapter.video();

@@ -15,6 +15,7 @@ export const TIMING = Object.freeze({
   bridgeDiscovery: 350,
   tabStorageTimeout: 1600,
   networkTimeout: 8000,
+  disconnectGrace: 5000,
   heartbeat: 25000,
   streamTimeout: 65000,
   echoLifetime: 2000,

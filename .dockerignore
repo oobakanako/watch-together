@@ -1,9 +1,7 @@
 *
-!*.js
-!*.mjs
+!server.mjs
 !*.LICENSE
 !package.json
 !config.default.jsonc
-!userscript.meta
-!public/
-!public/*
+!src/
+!src/**

@@ -3,7 +3,7 @@ const PANEL_TIMING = Object.freeze({
   guestOffline: 60000,
   hover: 100,
   notice: 3000,
-  reconnect: 5000,
+  reconnect: TIMING.disconnectGrace,
   delivery: 3000,
   copy: 1500,
 });
@@ -446,6 +446,9 @@ function connectionLost() {
     reconnectTimer = 0;
     reconnectShown = true;
     finishBoot();
+    online(false);
+    clearNotices("sync:");
+    if (view && view.members.length > 1) pauseLocally();
     showNotice("connection", t("reconnecting"), {
       warning: true,
       replace: true,

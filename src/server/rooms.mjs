@@ -1,10 +1,10 @@
-import { checkedUrl, fail, minClientVersion, supportsClient, validSession, validateRequest } from "./protocol.mjs";
+import { checkedUrl, fail, minClientVersion, supportsClient, validSession, validateRequest } from "../shared/protocol.mjs";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 
-import { reportOperation, rayId } from "./diagnostics.mjs";
-import { TIMING } from "./timing.js";
-import { canFollowAcrossSites } from "./destination.mjs";
-import { position, updatePlayback } from "./playback-state.mjs";
+import { reportOperation, rayId } from "../shared/diagnostics.mjs";
+import { TIMING } from "../shared/timing.mjs";
+import { canFollowAcrossSites } from "../shared/destination.mjs";
+import { position, updatePlayback } from "../shared/playback-state.mjs";
 
 const DAY = 86400000;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -52,6 +52,7 @@ export function createRooms({
   now = Date.now,
   tickMs = TIMING.tick,
   heartbeat = TIMING.heartbeat,
+  disconnectGrace = TIMING.disconnectGrace,
   origins = [],
 } = {}) {
   const users = new Map(),
@@ -103,31 +104,45 @@ export function createRooms({
     if (state.media) u.state.serverTs = state.serverTs;
     dirty.add(u.code);
   }
-  function memberSnapshot(member) {
+  function onlineAt(u, time = now()) {
+    return !!connection(u) || (u.lostAt != null && time - u.lostAt < disconnectGrace);
+  }
+  function controllingAt(u, time = now()) {
+    const s = connection(u);
+    if (s && active(s)) return true;
+    return u.activeLostAt != null && time - u.activeLostAt < disconnectGrace;
+  }
+  function memberSnapshot(member, time = now()) {
     const session = connection(member);
-    const controlling = !!session && active(session);
+    const isOnline = onlineAt(member, time);
+    const controlling = controllingAt(member, time);
     return {
       code: member.code,
       identity: member.identity,
-      online: !!session,
+      online: isOnline,
       active: controlling,
-      offlineSince: session ? null : member.offlineSince,
-      status: controlling
-        ? session.status || "online"
-        : session ? "page-differs" : "offline",
+      offlineSince: isOnline ? null : member.offlineSince,
+      status: !isOnline
+        ? "offline"
+        : controlling
+          ? (session && active(session) ? session.status : member.lastStatus) || "online"
+          : "page-differs",
     };
   }
   function snapshot(u, s) {
     const host = users.get(u.host);
+    const time = now();
     return {
       version,
-      now: now(),
+      now: time,
       self: u.code,
       active: active(s),
       epoch: u.epoch,
       host: host.code,
       state: host.state,
-      members: (groups.get(host.code) || [host]).map(memberSnapshot),
+      members: (groups.get(host.code) || [host]).map((member) =>
+        memberSnapshot(member, time),
+      ),
     };
   }
   function queue(work) {
@@ -153,7 +168,7 @@ export function createRooms({
           time - tab.seen >= DAY
         )
           u.tabs.delete(id);
-      if (connection(u) || time - u.last < DAY) continue;
+      if (onlineAt(u, time) || time - u.last < DAY) continue;
       if (u.host === u.code) expiredHosts.set(u.code, u.state);
       dirty.add(u.host);
       for (const stream of u.streams) stream.end();
@@ -184,12 +199,27 @@ export function createRooms({
       if (members.length === 1) selectSoloTab(members[0], time);
       for (const u of members) {
         const session = connection(u);
-        // Freeze before broadcasting or replying to a join in this same batch.
-        if (u.code === host && (!session || !active(session)) && u.state.media && !u.state.media.paused) {
+        if (session) {
+          u.lostAt = null;
+          if (active(session)) {
+            u.activeLostAt = null;
+            u.lastStatus = session.status || "online";
+          }
+        }
+        const isOnline = onlineAt(u, time);
+        const isControlling = controllingAt(u, time);
+        if (u.wasOnline !== isOnline || u.wasControlling !== isControlling) {
+          u.wasOnline = isOnline;
+          u.wasControlling = isControlling;
+          dirty.add(host);
+        }
+        // Freeze at now once the host has been disconnected past the grace window
+        // (or immediately when the host intentionally switched to another page).
+        if (u.code === host && !isControlling && u.state.media && !u.state.media.paused) {
           u.state = freeze(u.state);
           dirty.add(host);
         }
-        const offlineSince = session ? null : (u.offlineSince ?? time);
+        const offlineSince = isOnline ? null : (u.offlineSince ?? time);
         if (offlineSince !== u.offlineSince) {
           u.offlineSince = offlineSince;
           dirty.add(host);
@@ -294,6 +324,11 @@ export function createRooms({
         activeTab: null,
         tabs: new Map(),
         last: now(),
+        lostAt: null,
+        activeLostAt: null,
+        lastStatus: "online",
+        wasOnline: false,
+        wasControlling: false,
         sent: -Infinity,
         receipts: new Map(),
         state: clock(url.href),
@@ -373,12 +408,24 @@ export function createRooms({
       users.get(u.host)?.state.url === url.href
     )
       u.followOrigin = url.origin;
+    const prior = previous && sessions.get(previous.session);
+    const priorActive = !!prior && active(prior);
+    const sameOriginReplace =
+      priorActive &&
+      (u.host === u.code ? new URL(u.state.url).origin : u.followOrigin) === url.origin;
     u.tabs.set(tab, {
       session,
       registrationOrder: body.registrationOrder,
       seen: now(),
     });
-    const prior = previous && sessions.get(previous.session);
+    if (sameOriginReplace) {
+      const at = now();
+      if (u.activeLostAt == null) u.activeLostAt = at;
+      if (u.lostAt == null) u.lostAt = at;
+      u.lastStatus = prior.status || u.lastStatus || "online";
+    } else if (priorActive) {
+      u.activeLostAt = null;
+    }
     if (prior?.stream) prior.stream.end();
     sessions.set(session, s);
     dirty.add(u.host);
@@ -492,6 +539,7 @@ export function createRooms({
           s.presenceSeq = body.sequence;
           if (s.status !== body.status) {
             s.status = body.status;
+            if (active(s)) u.lastStatus = body.status;
             dirty.add(u.host);
           }
         }
@@ -501,7 +549,7 @@ export function createRooms({
         if (u.host !== u.code) fail(403, "Leave your host first", "leave_first");
         const target = users.get(body.target);
         if (target === u) fail(409, "Cannot join yourself", "self_join");
-        if (!target || target.host !== target.code || !connection(target))
+        if (!target || target.host !== target.code || !onlineAt(target, now()))
           fail(409, "Host unavailable", "host_unavailable");
         if (new URL(target.state.url).origin !== s.origin) {
           if (!s.portable) fail(409, "Cross-site join requires the userscript", "userscript_required");
@@ -638,13 +686,41 @@ export function createRooms({
       res.session = s;
       s.stream = res;
       u.streams.add(res);
+      u.lostAt = null;
+      u.offlineSince = null;
+      if (active(s)) {
+        u.activeLostAt = null;
+        u.lastStatus = s.status || u.lastStatus || "online";
+      } else if (s.tab === u.activeTab) {
+        // Active tab intentionally navigated to another origin; not a transient drop.
+        u.activeLostAt = null;
+      }
       dirty.add(u.host);
       res.on("close", () => {
+        const wasActive = active(s);
+        const lastStatus = s.status || u.lastStatus || "online";
         sessions.delete(session);
         u.streams.delete(res);
-        u.last = now();
-        dirty.add(u.host);
-        if (u.host === u.code && active(s)) u.state = freeze(u.state);
+        const closedAt = now();
+        u.last = closedAt;
+        const remaining = connection(u);
+        if (wasActive && (!remaining || !active(remaining))) {
+          const currentTab = u.tabs.get(u.activeTab);
+          const replaced =
+            currentTab &&
+            currentTab.session !== session &&
+            sessions.get(currentTab.session)?.stream;
+          if (replaced) {
+            u.activeLostAt = null;
+            dirty.add(u.host);
+          } else if (u.activeLostAt == null) {
+            u.activeLostAt = closedAt;
+            u.lastStatus = lastStatus;
+          }
+        }
+        if (!remaining && u.lostAt == null) {
+          u.lostAt = closedAt;
+        }
       });
       return () => {};
     });
